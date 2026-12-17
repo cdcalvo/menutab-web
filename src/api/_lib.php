@@ -8,8 +8,15 @@
 //   tracking     número o enlace de seguimiento del envío
 //   proposal_url enlace https a las propuestas
 //   eta          fecha estimada del paso actual, AAAA-MM-DD (propuestas, nueva versión, envío…)
+//   review       «client» cuando hay una versión nueva para que el cliente la revise (con stage = changes;
+//                en proposals no hace falta: las propuestas ya están para revisar)
+//   choice       propuesta elegida (1-3), la pone el cliente desde «Mi pedido»
+//   answered     hora (unix) de la última respuesta del cliente; el webhook la usa para no avisarle
+//                de un cambio que hizo él mismo
+//   lang         idioma del cliente (es | en) para sus correos
 // Se cambian desde el panel de Stripe o con el CLI, p. ej.:
 //   stripe subscriptions update sub_… -d "metadata[stage]=changes" -d "metadata[round]=2" -d "metadata[eta]=2026-11-24"
+//   nueva versión lista para revisar: -d "metadata[review]=client" -d "metadata[proposal_url]=https://…"
 // (para quitar un dato: -d "metadata[eta]=")
 
 const STAGES = ['paid', 'received', 'proposals', 'changes', 'preparing', 'shipped', 'live'];
@@ -140,4 +147,47 @@ function mail_access(string $to, string $lang, array $orders, bool $welcome = fa
   $sent = send_mail($to, $subject, $body, cfg()['notify_to'] ?? '');
   if (!$sent && !empty(cfg()['dev_log_links'])) error_log("[dev] enlace de acceso para $to: " . implode(' | ', $lines));
   return $sent;
+}
+
+// Ronda de ajustes en curso (1-3)
+function order_round(array $m): int { return max(1, min(3, (int)($m['round'] ?? 1))); }
+
+// ¿Puede el cliente aprobar o pedir ajustes ahora? Con las propuestas listas, o con una versión nueva
+function awaiting_client(array $m): bool {
+  $stage = $m['stage'] ?? '';
+  return $stage === 'proposals' || ($stage === 'changes' && ($m['review'] ?? '') === 'client');
+}
+
+// Correo al cliente cuando su pedido avanza. $kind: proposals | version | preparing | shipped | live
+function mail_stage(string $to, string $lang, string $sub, array $m, string $kind): bool {
+  $es = $lang === 'es';
+  $own = ($m['hardware'] ?? 'ship') === 'own';
+  $r = order_round($m);
+  $texts = $es ? [
+    'proposals' => ['Tus propuestas de diseño están listas', "Tus propuestas de diseño ya están listas. Míralas, elige la que más te guste y apruébala o pídenos ajustes desde «Mi pedido»."],
+    'version'   => ["Tu nueva versión está lista (ronda $r de 3)", "Ya aplicamos tus ajustes. Revisa la nueva versión y apruébala o pídenos más cambios desde «Mi pedido»."],
+    'preparing' => ['Diseño aprobado', $own ? "Tu diseño está aprobado. Ya estamos cargando tu menú y preparando lo necesario para instalarlo en tus tablets." : "Tu diseño está aprobado. Ya estamos configurando tus tablets y cargando tu menú."],
+    'shipped'   => ['Tus tablets van en camino', "Tus tablets ya salieron y llegan listas para enchufar." . (!empty($m['tracking']) ? "\n\nSeguimiento: {$m['tracking']}" : '')],
+    'live'      => ['Tu menú ya está en tus mesas', "Tu menú de menutab ya está funcionando. Si necesitas un cambio, escríbenos."],
+  ] : [
+    'proposals' => ['Your design proposals are ready', "Your design proposals are ready. Take a look, pick the one you like best and approve it or ask us for changes from «My order»."],
+    'version'   => ["Your new version is ready (round $r of 3)", "We've applied your changes. Review the new version and approve it or ask us for more changes from «My order»."],
+    'preparing' => ['Design approved', $own ? "Your design is approved. We're loading your menu and getting everything ready to install it on your tablets." : "Your design is approved. We're setting up your tablets and loading your menu."],
+    'shipped'   => ['Your tablets are on their way', "Your tablets have shipped and will arrive ready to plug in." . (!empty($m['tracking']) ? "\n\nTracking: {$m['tracking']}" : '')],
+    'live'      => ['Your menu is on your tables', "Your menutab menu is live. Need a change? Just write to us."],
+  ];
+  if (!isset($texts[$kind])) return false;
+  [$subject, $text] = $texts[$kind];
+  $body = ($es ? "Hola,\n\n" : "Hi,\n\n") . $text . "\n\n"
+    . ($es ? "Tu pedido:\n" : "Your order:\n") . order_url($sub, $lang)
+    . ($es ? "\n\n¿Dudas? Responde a este correo.\n\nmenutab" : "\n\nQuestions? Just reply to this email.\n\nmenutab");
+  $sent = send_mail($to, $subject, $body, cfg()['notify_to'] ?? '');
+  if (!$sent && !empty(cfg()['dev_log_links'])) error_log("[dev] correo «{$kind}» para $to: " . order_url($sub, $lang));
+  return $sent;
+}
+
+// Correo del cliente de una suscripción
+function customer_email(string $customer): string {
+  [$code, $c] = stripe('GET', "customers/$customer");
+  return $code === 200 ? (string)($c['email'] ?? '') : '';
 }

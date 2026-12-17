@@ -63,7 +63,7 @@ if ($hardware) {
 // «Mi pedido» necesita saber si hay envío (sin equipos no hay paso «Enviado»)
 $hw = ['hardware' => $hardware ? 'ship' : 'own'];
 foreach (['tablet', 'charger', 'cable'] as $k) if ($hardware) $hw[$k] = (string)max(0, min(200, (int)($in[$k] ?? 0)));
-$params['subscription_data']['metadata'] += $hw + ['stage' => 'paid'];
+$params['subscription_data']['metadata'] += $hw + ['stage' => 'paid', 'lang' => $lang];
 $params['metadata'] += $hw;
 if (!empty($cfg['automatic_tax'])) $params['automatic_tax'] = ['enabled' => 'true'];
 

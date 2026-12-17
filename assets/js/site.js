@@ -382,7 +382,7 @@
       const title = (k) => st(k)[0] + (k === 'changes' && o.stage === 'changes' ? ` · ${T.roundLabel.replace('{r}', r)}` : '');
       $o('[data-o-steps]').innerHTML = keys.map((k, i) => `<li class="${i < now ? 'is-done' : i === now ? 'is-now' : ''}"${i === now ? ' aria-current="step"' : ''}><span class="steps__dot"></span>${escH(title(k))}</li>`).join('');
       $o('[data-o-now-title]').textContent = title(o.stage);
-      $o('[data-o-now-text]').textContent = st(o.stage)[1].replace('{r}', r);
+      $o('[data-o-now-text]').textContent = o.stage === 'changes' && o.review ? T.versionReady : st(o.stage)[1].replace('{r}', r);
       // Fecha estimada: la ponemos a mano en cada pedido (AAAA-MM-DD); sin fecha no se muestra
       const etaKey = o.stage === 'preparing' && own ? 'preparingOwn' : o.stage;
       const eta = $o('[data-o-eta]');
@@ -398,7 +398,68 @@
         const span = tr.querySelector('span');
         span.innerHTML = /^https:\/\//.test(o.tracking) ? `<a href="${escH(o.tracking)}" target="_blank" rel="noopener">${escH(o.tracking)}</a>` : escH(o.tracking);
       }
+      // Propuesta elegida: se recuerda mientras se ajusta el diseño
+      const chosen = $o('[data-o-chosen]');
+      chosen.hidden = !(o.choice && o.stage === 'changes');
+      if (!chosen.hidden) chosen.textContent = T.review.chosen.replace('{p}', o.choice);
+      paintReview();
     };
+
+    // Aprobar o pedir ajustes. En propuestas se elige una (1-3); cada envío de ajustes es una ronda.
+    const rv = $o('[data-o-review]');
+    const $r = (s) => rv.querySelector(s);
+    const rvErr = (msg) => { const e = $r('[data-rv-err]'); e.hidden = !msg; e.textContent = msg || ''; };
+    const confirming = (on) => { $r('[data-rv-confirm]').hidden = !on; $r('[data-rv-actions]').hidden = on; };
+    const paintReview = () => {
+      const open = !!o.review && ['proposals', 'changes'].includes(o.stage);
+      const wasOpen = !rv.hidden;
+      rv.hidden = !open;
+      if (!open) return;
+      const fromProposals = o.stage === 'proposals';
+      // Rondas que le quedan: desde las propuestas, las 3; desde la versión de la ronda r, 3 - r
+      const left = fromProposals ? 3 : Math.max(0, 3 - (o.round || 1));
+      $r('[data-rv-title]').textContent = fromProposals ? T.review.titleProposals : T.review.titleVersion;
+      $r('[data-rv-pick]').hidden = !fromProposals;
+      $r('[data-rv-notes]').hidden = left === 0;
+      $r('[data-rv-changes]').hidden = left === 0;
+      $r('[data-rv-none]').hidden = left > 0;
+      $r('[data-rv-hint]').textContent = T.review.hint.replace('{n}', left);
+      if (!wasOpen) { rv.reset(); confirming(false); rvErr(''); }
+    };
+
+    const send = async (decision) => {
+      const proposal = Number(rv.querySelector('[name=proposal]:checked')?.value || 0);
+      const notes = rv.elements.notes.value.trim();
+      const btns = rv.querySelectorAll('button');
+      btns.forEach((b) => (b.disabled = true));
+      rvErr('');
+      try {
+        let d;
+        if (demo) { await wait(600); d = { ok: true, stage: decision === 'approve' ? 'preparing' : 'changes', round: decision === 'approve' ? o.round : o.stage === 'proposals' ? 1 : (o.round || 1) + 1, choice: o.stage === 'proposals' ? proposal : o.choice }; }
+        else d = await post(API, { action: 'review', token, decision, proposal, notes });
+        if (!d.ok) throw new Error(d.status);
+        o = { ...o, stage: d.stage, round: d.round, choice: d.choice, review: false, eta: '' };
+        cache.set(o);
+        paintStage();
+        od.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch {
+        confirming(false);
+        rvErr(`${T.review.error} ${od.dataset.email}`);
+      } finally { btns.forEach((b) => (b.disabled = false)); }
+    };
+    const picked = () => o.stage !== 'proposals' || rv.querySelector('[name=proposal]:checked');
+    $r('[data-rv-approve]').addEventListener('click', () => {
+      if (!picked()) return rvErr(T.review.needPick);
+      rvErr('');
+      confirming(true);
+    });
+    $r('[data-rv-no]').addEventListener('click', () => confirming(false));
+    $r('[data-rv-yes]').addEventListener('click', () => send('approve'));
+    $r('[data-rv-changes]').addEventListener('click', () => {
+      if (!picked()) return rvErr(T.review.needPick);
+      if (!rv.elements.notes.value.trim()) { rv.elements.notes.focus(); return rvErr(T.review.needNotes); }
+      send('changes');
+    });
 
     // Pinta (o repinta) el pedido; los oyentes y la lista de piezas se montan solo la primera vez
     const render = (order) => {
@@ -456,7 +517,7 @@
     if (LOCAL) {
       // Vista previa sin PHP: un pedido de ejemplo para revisar el diseño
       demo = true;
-      render({ restaurant: 'La Berraquera', plan: 'managed', created: Date.now() / 1000 - 9 * 86400, hardware: 'ship', stage: 'changes', round: 2, eta: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10), tracking: '', proposal_url: 'https://cdcalvo.github.io/restaurant_menu/menu.html', past_due: false, files: { menu: [{ name: 'carta-2025.pdf', size: 2400000 }], logo: [{ name: 'logo-berraquera.png', size: 310000 }], dishes: [], style: [] }, no_logo: false });
+      render({ restaurant: 'La Berraquera', plan: 'managed', created: Date.now() / 1000 - 9 * 86400, hardware: 'ship', stage: 'changes', round: 2, review: true, choice: 2, eta: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10), tracking: '', proposal_url: 'https://cdcalvo.github.io/restaurant_menu/menu.html', past_due: false, files: { menu: [{ name: 'carta-2025.pdf', size: 2400000 }], logo: [{ name: 'logo-berraquera.png', size: 310000 }], dishes: [], style: [] }, no_logo: false });
     } else if (!token) login();
     else {
       const cached = cache.get();

@@ -51,7 +51,7 @@ En local el formulario simula el envío (no hay PHP).
   - `node build.mjs`, y luego (re)arrancar el contenedor: el build recrea `dist/` y el contenedor
     se queda con la carpeta vieja.
     `docker run -d --name menutab-php -p 8091:8000 -v "$PWD/dist:/app" php:8.3-cli php -d upload_max_filesize=20M -d post_max_size=24M -S 0.0.0.0:8000 -t /app`
-  - `stripe listen --events checkout.session.completed --forward-to http://<IP local>:8091/api/webhook.php`
+  - `stripe listen --events checkout.session.completed,customer.subscription.updated --forward-to http://<IP local>:8091/api/webhook.php`
     (su `whsec_` va en `webhook_secret`).
   - Abrir la web por la IP local, no por `localhost` (en `localhost` el pago se simula). Tarjeta `4242 4242 4242 4242`.
   - Sin `-d upload_max_filesize` PHP corta a 2 MB y la subida da `413`: en el hosting, comprobarlo.
@@ -71,6 +71,17 @@ En local el formulario simula el envío (no hay PHP).
   `stripe subscriptions update sub_… -d "metadata[stage]=changes" -d "metadata[round]=2" -d "metadata[eta]=2026-11-24"`
   (o en el panel de Stripe, ficha de la suscripción → Metadatos). Sin equipos (`hardware=own`) no
   hay paso «Enviado». Con menú y logo (o «no tengo logo») pasa solo de `paid` a `received`.
+- **Aprobar o pedir ajustes** (fase 2): con `stage=proposals`, o con `stage=changes` y
+  `review=client` (versión nueva lista), «Mi pedido» deja aprobar o enviar una lista de ajustes
+  (`api/order.php`, acción `review`). Desde propuestas se elige una (`choice` 1-3). Aprobar → `preparing`;
+  ajustes → `changes` con la ronda siguiente (máx. 3; con la 3 usada solo se puede aprobar o escribirnos).
+  Cada respuesta va al historial (`pedido.json`) y nos llega por correo. Al tener lista la nueva versión:
+  `stripe subscriptions update sub_… -d "metadata[review]=client" -d "metadata[proposal_url]=https://…"`
+- **Correos al cliente** (`webhook.php`, evento `customer.subscription.updated`): al pasar a
+  `proposals`, `preparing`, `shipped` o `live`, y con cada versión nueva (`review=client`). No se envían
+  por lo que hizo el propio cliente (`answered`) ni por `received`. Uno por paso y ronda (`notified` en
+  `pedido.json`). Idioma: `metadata.lang`, que guarda el checkout (pedidos anteriores: inglés).
+  **En el panel de Stripe, el endpoint del webhook debe tener también este evento.**
 - Lista de lo que necesitamos: menú actual y logo (obligatorios), fotos de platos y referencias de
   estilo. `api/upload.php`: un archivo por petición con su tipo y una petición final `done` que nos
   avisa por correo. Se guardan **fuera de la web**, en `../../menutab-uploads/orders/<sub_…>/`

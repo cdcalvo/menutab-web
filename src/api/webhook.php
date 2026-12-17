@@ -1,6 +1,7 @@
 <?php
-// Webhook de Stripe: avisa por correo de cada compra completada.
-// En el panel de Stripe: endpoint https://getmenutab.com/api/webhook.php, evento checkout.session.completed.
+// Webhook de Stripe: avisa por correo de cada compra completada y avisa al cliente cuando su pedido avanza.
+// En el panel de Stripe: endpoint https://getmenutab.com/api/webhook.php, eventos
+// checkout.session.completed y customer.subscription.updated.
 require __DIR__ . '/_lib.php';
 $cfg = cfg();
 $payload = file_get_contents('php://input');
@@ -36,6 +37,30 @@ if (($event['type'] ?? '') === 'checkout.session.completed' && ($obj['metadata']
   $to = $s['customer_details']['email'] ?? '';
   if ($to && !empty($s['subscription'])) {
     mail_access($to, ($s['locale'] ?? '') === 'es' ? 'es' : 'en', [['sub' => $s['subscription'], 'restaurant' => $m['restaurant'] ?? '']], true);
+  }
+}
+
+// El pedido avanza (lo cambiamos nosotros en los metadatos): correo al cliente con su enlace.
+// No se avisa de lo que hizo el propio cliente (cambia «answered») ni de «Menú recibido» (lo provoca él al subir).
+if (($event['type'] ?? '') === 'customer.subscription.updated' && ($obj['metadata']['source'] ?? '') === 'menutab') {
+  $m = $obj['metadata'];
+  $prev = $event['data']['previous_attributes']['metadata'] ?? null;
+  $changed = fn($k) => is_array($prev) && array_key_exists($k, $prev) && (string)$prev[$k] !== (string)($m[$k] ?? '');
+  $kind = null;
+  if (is_array($prev) && !$changed('answered')) {
+    $stage = $m['stage'] ?? '';
+    if ($changed('stage') && in_array($stage, ['proposals', 'preparing', 'shipped', 'live'], true)) $kind = $stage;
+    elseif ($stage === 'changes' && ($m['review'] ?? '') === 'client' && ($changed('review') || $changed('round'))) $kind = 'version';
+  }
+  if ($kind) {
+    $sub = (string)$obj['id'];
+    // Stripe puede repetir un evento: un correo por paso y ronda
+    $key = $kind . ':' . order_round($m);
+    if ((order_meta($sub)['notified'] ?? '') !== $key) {
+      $to = customer_email((string)$obj['customer']);
+      if ($to && mail_stage($to, ($m['lang'] ?? 'en') === 'es' ? 'es' : 'en', $sub, $m, $kind)) order_meta($sub, ['notified' => $key]);
+      elseif ($to) error_log("menutab webhook: no se pudo avisar al cliente ($kind) del pedido $sub");
+    }
   }
 }
 http_response_code(200);

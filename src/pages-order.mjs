@@ -48,7 +48,7 @@ export function orderPage(t, ctx, helpers) {
   const main = `
 <section class="od" data-order
   data-api="${ctx.base}api/order.php"
-  data-texts='${esc(JSON.stringify({ stages: o.stages, stagesOwn: o.stagesOwn, eta: o.eta, now: o.now, roundLabel: o.roundLabel, ordered: o.ordered, plans, sent: o.login.sent, expired: o.login.expired, error: o.login.error, billingError: o.billing.error }))}'
+  data-texts='${esc(JSON.stringify({ stages: o.stages, stagesOwn: o.stagesOwn, eta: o.eta, now: o.now, roundLabel: o.roundLabel, ordered: o.ordered, plans, sent: o.login.sent, expired: o.login.expired, error: o.login.error, billingError: o.billing.error, versionReady: o.versionReady, review: o.review }))}'
   data-email="${config.email}">
   <div class="wrap od__in">
     <p class="kicker kicker--dark">${o.kicker}</p>
@@ -91,6 +91,34 @@ export function orderPage(t, ctx, helpers) {
             <p class="od__eta" data-o-eta hidden></p>
             <a class="btn btn--accent btn--sm" data-o-proposals target="_blank" rel="noopener" hidden>${o.proposals} ${icon('arrow', 'ico ico--sm')}</a>
             <p class="od__track" data-o-tracking hidden><b>${o.tracking}:</b> <span></span></p>
+            <p class="od__chosen" data-o-chosen hidden></p>
+
+            <!-- Aprobar o pedir ajustes: con las propuestas listas o con una versión nueva -->
+            <form class="rv" data-o-review hidden novalidate>
+              <h3 class="rv__title" data-rv-title></h3>
+              <fieldset class="rv__pick" data-rv-pick>
+                <legend>${o.review.pick}</legend>
+                ${[1, 2, 3].map((p) => `<label><input type="radio" name="proposal" value="${p}"><span>${o.review.option.replace('{p}', p)}</span></label>`).join('')}
+              </fieldset>
+              <label class="rv__notes" data-rv-notes>
+                <span>${o.review.notes}</span>
+                <textarea name="notes" rows="4" maxlength="4000" placeholder="${esc(o.review.notesPh)}"></textarea>
+                <small data-rv-hint></small>
+              </label>
+              <p class="rv__none" data-rv-none hidden>${o.review.noRounds} <a href="mailto:${config.email}">${config.email}</a></p>
+              <div class="rv__actions" data-rv-actions>
+                <button class="btn btn--accent btn--sm" type="button" data-rv-approve>${o.review.approve}</button>
+                <button class="btn btn--ghost btn--sm" type="button" data-rv-changes>${o.review.changes}</button>
+              </div>
+              <div class="rv__confirm" data-rv-confirm hidden>
+                <p>${o.review.confirm}</p>
+                <div class="rv__actions">
+                  <button class="btn btn--accent btn--sm" type="button" data-rv-yes>${o.review.confirmYes}</button>
+                  <button class="btn btn--ghost btn--sm" type="button" data-rv-no>${o.review.cancel}</button>
+                </div>
+              </div>
+              <p class="rv__err" data-rv-err role="alert" hidden></p>
+            </form>
           </div>
           ${checklist(t, ctx, helpers)}
         </div>
