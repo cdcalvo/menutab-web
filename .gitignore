@@ -13,3 +13,6 @@ contact.config.php
 
 # Archivos de trabajo de la skill Taste
 .taste-skill/
+
+# Documentos del socio (políticas, borradores legales): no se publican
+insumos/
