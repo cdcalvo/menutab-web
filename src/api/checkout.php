@@ -15,7 +15,7 @@
 //   ],
 //   'shipping_rate'  => 'shr_…',                // opcional: tarifa de envío para equipos
 //   'automatic_tax'  => true,                   // Stripe Tax (impuesto de venta)
-//   'notify_to' => 'ventas@getmenutab.com', 'notify_from' => 'web@getmenutab.com',
+//   'notify_to' => 'info@getmenutab.com', 'notify_from' => 'info@getmenutab.com',
 //   'webhook_secret' => 'whsec_…',
 // ];
 header('Content-Type: application/json; charset=utf-8');

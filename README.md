@@ -27,7 +27,7 @@ el pago se simulan, porque Pages no ejecuta PHP. La web definitiva va en el host
 2. Subir el **contenido** de `dist/` a la raíz del dominio (`public_html/`).
 3. Crear en el servidor, junto a `contact.php` y sin versionarlo, `contact.config.php`:
    ```php
-   <?php return ['to' => 'ventas@getmenutab.com', 'from' => 'web@getmenutab.com'];
+   <?php return ['to' => 'info@getmenutab.com', 'from' => 'info@getmenutab.com'];
    ```
    (`from` debe ser un buzón del propio dominio para que el correo no acabe en spam.)
 

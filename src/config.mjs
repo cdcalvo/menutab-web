@@ -9,7 +9,7 @@ export const config = {
   // Checkout. Las claves de Stripe van en api/config.php en el servidor (no versionado).
   checkoutEndpoint: 'api/checkout.php',
   whatsapp: '', // solo dígitos con prefijo de país, p. ej. 13055550123; vacío = sin botón
-  email: 'hello@getmenutab.com',
+  email: 'info@getmenutab.com',
   prices: {
     selfService: 350,
     managed: 450,

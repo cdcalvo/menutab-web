@@ -1,7 +1,7 @@
 <?php
 // Formulario de contacto de getmenutab.com (hosting con PHP).
 // Configurar el destino en una variable de entorno o en contact.config.php (no versionado):
-//   <?php return ['to' => 'ventas@getmenutab.com', 'from' => 'web@getmenutab.com'];
+//   <?php return ['to' => 'info@getmenutab.com', 'from' => 'info@getmenutab.com'];
 header('Content-Type: application/json; charset=utf-8');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); echo '{"ok":false}'; exit; }
